@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMAP Mbox Sync</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="" width="28" height="28">
+  <h1>IMAP Mbox Sync</h1>
+  <span id="version" class="muted"></span>
+  <span class="grow"></span>
+  <span id="live" class="pill" title="Connection between this window and the app">connecting…</span>
+  <button id="quit" class="ghost" title="Stop the app">Quit</button>
+</header>
+
+<main>
+<section class="col">
+
+  <div class="card" id="card-conn">
+    <h2><span class="step">1</span> IMAP server <span id="conn-badge" class="pill hidden"></span></h2>
+    <form id="conn-form" autocomplete="off">
+      <div class="row">
+        <label class="wide">Preset
+          <select id="preset">
+            <option value="">Custom</option>
+            <option value="proton">Proton Mail Bridge (this computer)</option>
+            <option value="gmail">Gmail</option>
+            <option value="outlook">Outlook.com / Microsoft 365</option>
+            <option value="icloud">iCloud Mail</option>
+            <option value="fastmail">Fastmail</option>
+            <option value="tls">Other server, SSL/TLS (993)</option>
+            <option value="starttls">Other server, STARTTLS (143)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label class="grow">Server <input id="host" required spellcheck="false" placeholder="imap.example.com"></label>
+        <label class="narrow">Port <input id="port" type="number" min="1" max="65535" required></label>
+      </div>
+      <div class="row">
+        <label class="grow">Security
+          <select id="security">
+            <option value="tls">SSL/TLS</option>
+            <option value="starttls">STARTTLS</option>
+            <option value="none">None (unencrypted)</option>
+          </select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="insecure"> <span>Accept self-signed certificate <span class="muted">(needed for Proton Mail Bridge)</span></span></label>
+      <div class="row">
+        <label class="grow">Username <input id="username" required spellcheck="false" autocomplete="off"></label>
+      </div>
+      <div class="row">
+        <label class="grow">Password <input id="password" type="password" required autocomplete="off"></label>
+      </div>
+      <p id="conn-hint" class="hint"></p>
+      <div class="actions">
+        <button id="connect" class="primary" type="submit">Connect</button>
+        <button id="disconnect" type="button" class="hidden">Disconnect</button>
+        <span id="conn-status" class="status"></span>
+      </div>
+    </form>
+  </div>
+
+  <div class="card" id="card-file">
+    <h2><span class="step">2</span> Mbox file</h2>
+    <div class="row">
+      <label class="grow">File <input id="path" spellcheck="false" placeholder="/home/you/Takeout/Mail/All mail Including Spam and Trash.mbox"></label>
+    </div>
+    <div class="actions">
+      <button id="browse" type="button">Browse…</button>
+      <button id="analyze" type="button">Analyze</button>
+      <span id="file-status" class="status"></span>
+    </div>
+    <div id="scan-info" class="facts hidden"></div>
+    <p class="hint">The file is read directly from disk and streamed message by message, so its size does not matter. Google Takeout: extract the archive and pick the <code>.mbox</code> inside <code>Takeout/Mail</code>.</p>
+  </div>
+
+  <div class="card" id="card-opts">
+    <h2><span class="step">3</span> Import options</h2>
+    <fieldset class="modes">
+      <label class="check"><input type="radio" name="mode" value="labels" checked> <span><b>Recreate folders from Gmail labels</b><br><span class="muted">Inbox, Sent, Drafts and your own labels become folders. Files without labels go to the folder below.</span></span></label>
+      <label class="check"><input type="radio" name="mode" value="single"> <span><b>Put everything into one folder</b></span></label>
+    </fieldset>
+    <div class="row">
+      <label class="grow"><span id="dest-label">Folder for mail without a label</span>
+        <input id="dest" list="folder-list" spellcheck="false" placeholder="connect first">
+      </label>
+      <datalist id="folder-list"></datalist>
+    </div>
+    <div id="labels-opts">
+      <div class="row">
+        <label class="grow" id="prefix-wrap">Create label folders below
+          <input id="prefix" spellcheck="false" placeholder="(top level)">
+        </label>
+        <label class="grow hidden" id="proton-prefix-wrap">Gmail labels become
+          <select id="proton-prefix">
+            <option value="Folders/">Proton folders (one per message)</option>
+            <option value="Labels/">Proton labels (several per message)</option>
+          </select>
+        </label>
+      </div>
+      <label class="check" id="multi-wrap"><input type="checkbox" id="multi"> <span>Copy messages into every label folder <span class="muted">(uses more space on the server)</span></span></label>
+      <label class="check"><input type="checkbox" id="skipspam" checked> <span>Do not import Spam and Trash</span></label>
+      <details id="map-details" class="hidden">
+        <summary>Label mapping <span id="map-count" class="muted"></span></summary>
+        <div class="tablewrap"><table id="map-table"><thead><tr><th>Label</th><th class="num">Messages</th><th>Goes to</th></tr></thead><tbody></tbody></table></div>
+      </details>
+    </div>
+    <label class="check"><input type="checkbox" id="skipdup" checked> <span>Skip messages that are already on the server <span class="muted">(compares Message-IDs)</span></span></label>
+    <details>
+      <summary>Advanced</summary>
+      <div class="row">
+        <label class="grow">Parallel connections <input id="workers" type="number" min="1" max="16" value="4"></label>
+        <label class="grow">Skip messages larger than (MB, 0 = server limit) <input id="maxmb" type="number" min="0" value="0"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="unescape" checked> <span>Undo <code>&gt;From</code> quoting <span class="muted">(correct for Google Takeout and most mbox files)</span></span></label>
+    </details>
+    <div id="resume-box" class="notice hidden"></div>
+    <div class="actions">
+      <button id="start" class="primary" type="button">Start import</button>
+      <button id="startover" type="button" class="hidden">Start over</button>
+      <span id="start-status" class="status"></span>
+    </div>
+  </div>
+</section>
+
+<section class="col wide-col">
+  <div class="card" id="card-progress">
+    <h2>Progress <span id="job-state" class="pill">idle</span><span class="grow"></span>
+      <button id="pause" type="button" class="hidden">Pause</button>
+      <button id="resume" type="button" class="hidden primary">Continue</button>
+      <button id="stop" type="button" class="hidden danger">Stop</button>
+    </h2>
+    <div id="phase" class="phase">Nothing running yet.</div>
+    <div class="bar big"><div id="bar" class="fill"></div><span id="bar-text"></span></div>
+    <div class="stats">
+      <div><span id="s-eta">–</span><label>Time remaining</label></div>
+      <div><span id="s-finish">–</span><label>Finishes at</label></div>
+      <div><span id="s-elapsed">–</span><label>Elapsed</label></div>
+      <div><span id="s-speed">–</span><label id="s-speed-label">Speed</label></div>
+      <div><span id="s-bytes">–</span><label id="s-bytes-label">Of file processed</label></div>
+      <div><span id="s-msgs">–</span><label>Messages processed</label></div>
+      <div class="good"><span id="s-imported">0</span><label>Imported</label></div>
+      <div><span id="s-dup">0</span><label>Already on server</label></div>
+      <div><span id="s-skipped">0</span><label>Skipped</label></div>
+      <div class="bad"><span id="s-failed">0</span><label>Failed</label></div>
+    </div>
+    <div id="index-box" class="hidden">
+      <div class="phase" id="index-text"></div>
+      <div class="bar"><div id="index-bar" class="fill"></div></div>
+    </div>
+    <div id="workers-box"></div>
+    <details id="folders-details" class="hidden">
+      <summary>Delivered per folder <span id="folders-count" class="muted"></span></summary>
+      <div class="tablewrap"><table id="folders-table"><tbody></tbody></table></div>
+    </details>
+    <details id="fail-details" class="hidden">
+      <summary class="bad">Failed messages <span id="fail-count"></span></summary>
+      <p class="hint" id="fail-file"></p>
+      <div class="tablewrap"><table id="fail-table"><thead><tr><th class="num">#</th><th>Subject</th><th class="num">Size</th><th>Reason</th></tr></thead><tbody></tbody></table></div>
+    </details>
+  </div>
+
+  <div class="card logcard">
+    <h2>Live log <span class="grow"></span>
+      <label class="check small"><input type="checkbox" id="log-msgs" checked> every message</label>
+      <label class="check small"><input type="checkbox" id="log-follow" checked> follow</label>
+      <button id="log-copy" type="button" class="ghost">Copy</button>
+      <button id="log-clear" type="button" class="ghost">Clear</button>
+    </h2>
+    <div id="log" class="log" tabindex="0"></div>
+    <p class="hint">Complete log on disk: <code id="log-file"></code></p>
+  </div>
+</section>
+</main>
+
+<dialog id="fs-dialog">
+  <h2>Select an mbox file</h2>
+  <div class="fs-top">
+    <button id="fs-up" type="button" title="Parent folder">↑</button>
+    <input id="fs-dir" spellcheck="false">
+    <label class="check small"><input type="checkbox" id="fs-hidden"> hidden</label>
+  </div>
+  <div class="fs-body">
+    <ul id="fs-places"></ul>
+    <div class="tablewrap"><table id="fs-table"><tbody></tbody></table></div>
+  </div>
+  <div class="actions">
+    <span id="fs-status" class="status grow"></span>
+    <button id="fs-native" type="button" class="hidden">System dialog…</button>
+    <button id="fs-cancel" type="button">Cancel</button>
+  </div>
+</dialog>
+
+<div id="gone" class="overlay hidden"><div class="card"><h2>IMAP Mbox Sync has stopped</h2><p>You can close this window. Start the app again to continue an interrupted import.</p></div></div>
+<script src="app.js"></script>
+</body>
+</html>

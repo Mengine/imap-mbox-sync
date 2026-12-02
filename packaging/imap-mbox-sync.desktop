@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=IMAP Mbox Sync
+GenericName=Mbox to IMAP importer
+Comment=Import mbox files (Google Takeout and others) into an IMAP account, including Proton Mail Bridge
+Exec=imap-mbox-sync
+Icon=imap-mbox-sync
+Terminal=false
+Categories=Network;Email;Utility;
+Keywords=mbox;imap;email;takeout;gmail;proton;import;migrate;
+StartupWMClass=imap-mbox-sync
